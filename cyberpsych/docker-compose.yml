@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  mongo:
+    image: mongo:7.0
+    container_name: cyberpsych-mongo
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - cyberpsych-network
+
+  scoring-engine:
+    build:
+      context: ./scoring-engine
+      dockerfile: Dockerfile
+    container_name: cyberpsych-scoring
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - PYTHONUNBUFFERED=1
+    networks:
+      - cyberpsych-network
+
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: cyberpsych-server
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - MONGODB_URI=mongodb://mongo:27017/cyberpsych
+      - JWT_SECRET=${JWT_SECRET:-cyberpsych_secret_2024}
+      - JWT_EXPIRE=7d
+      - SCORING_ENGINE_URL=http://scoring-engine:8000
+      - NODE_ENV=production
+      - PORT=5000
+    depends_on:
+      - mongo
+      - scoring-engine
+    networks:
+      - cyberpsych-network
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: cyberpsych-client
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - server
+    networks:
+      - cyberpsych-network
+
+volumes:
+  mongo_data:
+
+networks:
+  cyberpsych-network:
+    driver: bridge
